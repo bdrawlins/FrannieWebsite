@@ -1,6 +1,6 @@
 PORT ?= 8000
 
-.PHONY: config serve check ports stop-local
+.PHONY: config serve check images live ports stop-local
 
 config:
 	python3 scripts/build_site_config.py
@@ -36,6 +36,12 @@ check:
 		echo "Placeholder-like text found"; \
 		exit 1; \
 	fi
+
+images:
+	uv run --no-project --with pillow python scripts/optimize_images.py
+
+live:
+	python3 scripts/check_live.py
 
 ports:
 	@for port in 8000 8001 8002; do \

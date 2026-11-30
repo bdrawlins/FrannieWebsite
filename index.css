@@ -558,6 +558,11 @@ h2 {
     padding-top: 0.12rem;
 }
 
+.contact-detail .instagram-icon {
+    color: #c13584;
+    padding-top: 0.12rem;
+}
+
 .contact-detail a {
     color: var(--navy);
     font-weight: 700;

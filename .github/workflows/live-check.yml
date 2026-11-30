@@ -1,0 +1,25 @@
+name: Live check
+
+# Checks the deployed site every week: pages, canonical tags, static phone
+# links, every image and stylesheet the pages reference, the generated browser
+# config, and that the booking calendar's availability endpoint answers.
+# Read-only; it never submits a booking. A failed scheduled run notifies the
+# person who last changed this schedule.
+on:
+  schedule:
+    - cron: "23 15 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check https://frannietheclown.net
+        run: python3 scripts/check_live.py

@@ -51,14 +51,19 @@ make stop-local
 - `index.css`: shared styles for both pages.
 - `CNAME`, `robots.txt`, `sitemap.xml`: custom-domain and search discovery
   files deployed at the site root.
-- `assets/`: images and favicon.
+- `assets/`: images and favicon; `assets/thumbs/` holds grid thumbnails.
 - `scripts/build_site_config.py`: generates browser-facing `site-config.js`
   from environment variables.
 - `scripts/check_seo.py`: local crawl/metadata/schema smoke check used by
   `make check`.
+- `scripts/optimize_images.py`: resizes photos and writes thumbnails
+  (`make images`).
+- `scripts/check_live.py`: read-only check of the deployed site and booking
+  availability (`make live`).
 - `google-calendar-booking.gs`: Google Apps Script webhook and manual booking
   helper.
 - `.github/workflows/deploy-pages.yml`: GitHub Pages deployment.
+- `.github/workflows/live-check.yml`: weekly live check.
 - `.env.example`: template for local and deployment settings.
 
 `site-config.js` and `.env` are intentionally gitignored.
@@ -93,8 +98,29 @@ Do not put a Yelp API key in browser JavaScript or `site-config.js`.
 
 ### Gallery Images
 
-Gallery and customer photos live in `assets/`. After adding or replacing files,
-update the matching `<img>` tags in `index.html` and run `make check`.
+Gallery and customer photos live in `assets/`. After adding or replacing a
+photo, run:
+
+```sh
+make images
+```
+
+It shrinks each JPEG to at most 1600px on its long edge (the copy the page and
+lightbox use), writes a thumbnail to `assets/thumbs/` for the grids, applies
+camera rotation, and strips camera metadata such as location. It needs `uv`,
+which supplies Pillow for the run. Then update the matching `<img>` tag: its
+`width` and `height` must equal the new file's pixel size, and its `srcset`
+lists the thumbnail and the full copy. `make check` fails when either is off.
+
+### Phone and Profile Links
+
+Phone, Facebook, and Yelp links carry real values in the HTML so search engines
+and assistants that do not run JavaScript still see them. `site-config.js`
+overrides them in the browser from the deployment variables. When the phone
+number or a profile changes, update the HTML links, the JSON-LD `telephone`
+and `sameAs` lists on both pages, and the GitHub repository variables.
+`make check` fails when a `tel:` link differs from the JSON-LD telephone or a
+`sameAs` profile is not linked on the home page.
 
 ## Smoke Check
 
@@ -123,7 +149,20 @@ Confirm:
 - parseable JSON-LD on both public pages
 - `CNAME`, `robots.txt`, and `sitemap.xml`
 - sitemap URLs for the home and About pages
-- local asset references and internal anchor targets
+- local asset references, `srcset` files, and internal anchor targets
+- photo `width`/`height` attributes against each file's real pixel size
+- static `tel:` links against the JSON-LD telephone, and every JSON-LD
+  `sameAs` profile linked on the home page
+
+## Live Check
+
+`make live` runs `scripts/check_live.py` against the deployed site. It is
+read-only and checks that both pages load with the right canonical URL and a
+phone link, that every image and stylesheet they reference loads, that the
+deployed `site-config.js` has the booking values, and that the Apps Script
+availability endpoint returns booked dates. The `Live check` GitHub workflow
+runs it every Monday and on demand; a failed scheduled run emails whoever last
+changed that workflow's schedule.
 
 ## Deployment
 

@@ -154,6 +154,83 @@ def check_metadata(relative_path: str, parser: PageParser) -> None:
         fail(f"{relative_path}: twitter:image should match og:image")
 
 
+def business_entity(parser: PageParser) -> dict:
+    for block in parser.json_ld_blocks:
+        data = json.loads(block)
+        for item in data.get("@graph", [data]):
+            if item.get("@id") == f"{SITE_URL}/#business":
+                return item
+    fail("index.html: JSON-LD has no #business entity")
+    return {}
+
+
+def check_contact_links(
+    relative_path: str,
+    parser: PageParser,
+    business: dict,
+) -> None:
+    """Crawlers that skip JavaScript must still see the phone and profiles."""
+    telephone = business.get("telephone", "")
+    tel_links = [
+        attrs.get("href", "")
+        for tag, attrs in parser.tags
+        if tag == "a" and attrs.get("href", "").startswith("tel:")
+    ]
+    if not tel_links:
+        fail(f"{relative_path}: no static tel: link")
+    for href in tel_links:
+        if href != f"tel:{telephone}":
+            fail(f"{relative_path}: {href!r} does not match JSON-LD telephone {telephone!r}")
+
+    if relative_path == "index.html":
+        hrefs = {attrs.get("href") for tag, attrs in parser.tags if tag == "a"}
+        for profile in business.get("sameAs", []):
+            if profile not in hrefs:
+                fail(f"{relative_path}: sameAs profile {profile!r} is not linked on the page")
+
+
+def jpeg_size(path: Path) -> tuple[int, int]:
+    """Width and height from a JPEG's frame header, without imaging libraries."""
+    data = path.read_bytes()
+    if data[:2] != b"\xff\xd8":
+        fail(f"{path.name}: not a JPEG")
+    index = 2
+    while index + 9 < len(data):
+        if data[index] != 0xFF:
+            index += 1
+            continue
+        marker = data[index + 1]
+        if marker in (0xD8, 0x01) or 0xD0 <= marker <= 0xD7 or marker == 0xFF:
+            index += 1 if marker == 0xFF else 2
+            continue
+        length = int.from_bytes(data[index + 2 : index + 4], "big")
+        if marker in {0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF}:
+            height = int.from_bytes(data[index + 5 : index + 7], "big")
+            width = int.from_bytes(data[index + 7 : index + 9], "big")
+            return width, height
+        index += 2 + length
+    fail(f"{path.name}: no JPEG frame header")
+    return 0, 0
+
+
+def check_images(relative_path: str, parser: PageParser) -> None:
+    """Every srcset candidate exists and each photo states its real size."""
+    for tag, attrs in parser.tags:
+        for attr in ("srcset", "imagesrcset"):
+            for candidate in filter(None, (part.strip() for part in attrs.get(attr, "").split(","))):
+                url = candidate.split()[0]
+                if not (ROOT / url).is_file():
+                    fail(f"{relative_path}: missing {attr} file {url!r}")
+
+        src = attrs.get("src", "")
+        if tag != "img" or not src.startswith("assets/") or not src.lower().endswith((".jpg", ".jpeg")):
+            continue
+        width, height = jpeg_size(ROOT / src)
+        stated = (attrs.get("width"), attrs.get("height"))
+        if stated != (str(width), str(height)):
+            fail(f"{relative_path}: {src} is {width}x{height} but the tag says {stated[0]}x{stated[1]}")
+
+
 def check_relative_references(
     relative_path: str,
     parser: PageParser,
@@ -209,6 +286,11 @@ def main() -> int:
             check_metadata(relative_path, parser)
             check_json_ld(relative_path, parser)
             check_relative_references(relative_path, parser, pages)
+            check_images(relative_path, parser)
+
+        business = business_entity(pages["index.html"])
+        for relative_path, parser in pages.items():
+            check_contact_links(relative_path, parser, business)
     except AssertionError as exc:
         print(f"SEO check failed: {exc}", file=sys.stderr)
         return 1
