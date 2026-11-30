@@ -181,6 +181,9 @@ def check_relative_references(
             continue
 
         target_path = parsed.path or relative_path
+        # Root-relative links name a file at the site root; "/" is the home page.
+        if target_path.startswith("/"):
+            target_path = target_path.lstrip("/") or "index.html"
         target_name = Path(target_path).name
 
         if target_name in GENERATED_FILES:
